@@ -1,0 +1,23 @@
+<div class="container mt-5 fade-in" style="max-width:420px">
+  <div class="card card-body fade-in-up" style="box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);">
+    <h3 class="mb-4 text-center" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Student / Admin Login</h3>
+    <div *ngIf="error" class="alert alert-danger slide-in-right">{{ error }}</div>
+    <form (ngSubmit)="submit()">
+      <div class="form-group mb-3">
+        <label class="mb-2">Username</label>
+        <input class="form-control" [(ngModel)]="username" name="username" required placeholder="Enter your username">
+      </div>
+      <div class="form-group mb-4">
+        <label class="mb-2">Password</label>
+        <input type="password" class="form-control" [(ngModel)]="password" name="password" required placeholder="Enter your password">
+      </div>
+      <button class="btn btn-primary mt-3 w-100" [disabled]="loading">
+        <span *ngIf="!loading">Login</span>
+        <span *ngIf="loading">
+          <span class="spinner-border spinner-border-sm mr-2" role="status" aria-hidden="true"></span>
+          Logging in...
+        </span>
+      </button>
+    </form>
+  </div>
+</div>

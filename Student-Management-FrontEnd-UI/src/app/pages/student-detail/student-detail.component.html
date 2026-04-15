@@ -1,0 +1,372 @@
+<div class="container mt-4 fade-in" *ngIf="student as s">
+  <div class="d-flex align-items-center mb-4 fade-in-up">
+    <h4 class="mb-0 mr-2" *ngIf="!editingName">{{s.name}} ({{s.student_id}})</h4>
+    <div class="d-flex align-items-center" *ngIf="editingName">
+      <input type="text" class="form-control mr-2" [(ngModel)]="editedName" style="width: 200px;" [disabled]="savingName">
+      <button class="btn btn-sm btn-success mr-1" (click)="saveName()" [disabled]="savingName">
+        {{savingName ? 'Saving...' : 'Save'}}
+      </button>
+      <button class="btn btn-sm btn-secondary" (click)="cancelEditName()" [disabled]="savingName">Cancel</button>
+    </div>
+    <button class="btn btn-sm btn-outline-primary ml-2" *ngIf="!editingName && (isAdmin || isStudent)" (click)="startEditName()">
+      Edit Name
+    </button>
+  </div>
+  <p class="text-muted">{{s.email}} • {{s.course}}</p>
+  <div class="mb-2" *ngIf="s.cgpa !== null && s.cgpa !== undefined">
+    <strong>CGPA: {{ s.cgpa | number:'1.2-2' }}</strong>
+  </div>
+
+  <div class="row g-3">
+    <!-- Overall Attendance Card -->
+    <div class="col-md-6 fade-in-up" style="animation-delay: 0.1s;">
+      <div class="card card-body student-detail-card">
+        <h6 class="mb-2">Overall Attendance</h6>
+        
+        <!-- Overall Attendance Display -->
+        <div *ngIf="student?.overall_attendance !== undefined" class="mb-3">
+          <div class="h4 mb-1">{{student.overall_attendance}}%</div>
+          <small class="text-muted">Based on all subjects</small>
+        </div>
+        
+        <!-- Worst Subject Attendance -->
+        <div *ngIf="student?.worst_subject_attendance !== undefined" class="mb-3">
+          <div class="h6 mb-1">Worst Subject: {{student.worst_subject_attendance}}%</div>
+          <small class="text-muted">Lowest attendance across all subjects</small>
+        </div>
+
+        <!-- Legacy fallback if no subjects -->
+        <div *ngIf="student?.overall_attendance === undefined && student?.attendance" class="mb-2">
+          <div class="h4 mb-1">{{ (student.attendance.classes_attended / student.attendance.classes_held) * 100 | number:'1.0-0' }}%</div>
+          <small class="text-muted">Legacy attendance data</small>
+        </div>
+
+        <!-- No attendance data -->
+        <div *ngIf="student?.overall_attendance === undefined && !student?.attendance" class="text-muted">
+          No attendance data available.
+        </div>
+
+        <!-- Projection Inputs -->
+        <form class="mt-3" (ngSubmit)="refreshAdvice(s.id); $event.preventDefault()">
+          <div class="form-row align-items-center">
+            <div class="col-auto">
+              <label class="mb-0 small">Next classes:</label>
+              <input type="number" class="form-control form-control-sm" 
+                     [(ngModel)]="future" 
+                     (ngModelChange)="calculateAdvice()"
+                     name="future" 
+                     min="1" 
+                     style="width: 100px">
+            </div>
+            <div class="col-auto">
+              <label class="mb-0 ml-2 small">Target: 75%</label>
+            </div>
+            <div class="col-auto">
+              <button type="submit" class="btn btn-primary btn-sm ml-2">Recalculate</button>
+            </div>
+          </div>
+        </form>
+        
+        <!-- Result Display -->
+        <div class="mt-3" *ngIf="advice !== undefined && classesHeld > 0">
+          <div class="alert alert-info mb-2">
+            Needs to attend <strong>{{advice}}</strong> of the next {{future}} classes to maintain <strong>75%</strong> attendance.
+          </div>
+          
+          <!-- Debar Warning -->
+          <div class="alert alert-danger animated" *ngIf="isDebarRisk && !isExemptFromDebar">
+            <strong>⚠️ Debar Risk:</strong> Required attendance ({{advice}} classes) exceeds available classes ({{future}}). 
+            Student is in danger of being debarred from the next exam.
+          </div>
+          
+          <div class="alert alert-warning" *ngIf="isDebarRisk && isExemptFromDebar">
+            <strong>⚠️ Debar Risk:</strong> Required attendance ({{advice}} classes) exceeds available classes ({{future}}), 
+            but student is exempt from debarment due to CGPA ≥ 9.0 (Current CGPA: {{student?.cgpa}}).
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Risk Card -->
+    <div class="col-md-6 fade-in-up" style="animation-delay: 0.2s;">
+      <div class="card card-body student-detail-card">
+        <h6 class="mb-2">Risk Score</h6>
+        <div *ngIf="risk as r">
+          <div class="h5 mb-3">
+            <span class="badge" [ngClass]="getRiskBadgeClass(r.risk)">{{r.risk}} / 100</span>
+          </div>
+          
+          <!-- AI Confidence (if available) -->
+          <div *ngIf="r.ai_confidence !== undefined && r.ai_confidence !== null" class="mb-3 small">
+            <span class="badge bg-info badge-sm mr-2">🤖 AI Enhanced</span>
+            AI Confidence: <strong>{{ (r.ai_confidence * 100) | number:'1.0-0' }}%</strong>
+            <span class="ml-2 text-muted">({{r.method || 'standard'}})</span>
+          </div>
+          
+          <!-- Risk Reasons -->
+          <div class="mb-0">
+            <h6 class="small text-muted mb-2">Risk Factors:</h6>
+            <ul class="list-unstyled mb-0">
+              <li *ngFor="let reason of r.reasons" class="mb-2">
+                <div [innerHTML]="formatRiskReason(reason)" class="risk-reason-item"></div>
+              </li>
+              <li *ngIf="!r.reasons || r.reasons.length === 0" class="text-muted small">
+                ✅ No specific risk factors identified
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div *ngIf="!risk" class="text-muted">
+          Loading risk assessment...
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subjects Section -->
+  <div class="card card-body mt-3 fade-in-up" style="animation-delay: 0.3s;">
+    <h6 class="mb-3">Subjects</h6>
+    <div *ngIf="getVisibleSubjects().length > 0; else noSubjectsTemplate" class="list-group">
+      <div class="list-group-item subject-item" *ngFor="let subject of getVisibleSubjects(); let i = index" [style.animation-delay]="(i * 0.1) + 's'">
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="flex-grow-1">
+            <h6 class="mb-1">
+              {{subject.name}} 
+              <span class="text-muted small" *ngIf="subject.code">({{subject.code}})</span>
+            </h6>
+            <div class="small">
+              <span *ngIf="subject.classes_held > 0">
+                Attendance: {{ subject.classes_attended }} / {{ subject.classes_held }} 
+                ({{ (subject.classes_attended / subject.classes_held) * 100 | number:'1.0-0' }}%)
+              </span>
+              <span *ngIf="subject.marks !== null && subject.marks !== undefined" class="ml-2">
+                Marks: {{ subject.marks }}
+              </span>
+              <span *ngIf="subject.marks === null || subject.marks === undefined && subject.classes_held === 0" class="text-muted">
+                No data
+              </span>
+            </div>
+          </div>
+          <button 
+            class="btn btn-sm btn-outline-primary ml-2" 
+            (click)="toggleSubject(subject.id)">
+            {{ isSubjectExpanded(subject.id) ? 'Hide' : 'View Details' }}
+          </button>
+        </div>
+
+        <!-- Expanded Subject Details -->
+        <div class="mt-3 pt-3 border-top fade-in" *ngIf="isSubjectExpanded(subject.id)">
+          <div class="row">
+            <!-- Attendance Section -->
+            <div class="col-md-6">
+              <h6 class="small text-muted mb-2">Attendance Details</h6>
+              <div class="form-row mb-2">
+                <div class="col-6">
+                  <label class="small">Classes Held</label>
+                  <input type="number" 
+                         class="form-control form-control-sm" 
+                         [(ngModel)]="subject.classes_held" 
+                         (ngModelChange)="updateSubjectAttendance(subject)"
+                         name="held_{{subject.id}}" 
+                         min="0"
+                         [readonly]="isStudent">
+                </div>
+                <div class="col-6">
+                  <label class="small">Classes Attended</label>
+                  <input type="number" 
+                         class="form-control form-control-sm" 
+                         [(ngModel)]="subject.classes_attended" 
+                         (ngModelChange)="updateSubjectAttendance(subject)"
+                         name="attended_{{subject.id}}" 
+                         min="0" 
+                         [max]="subject.classes_held"
+                         [readonly]="isStudent">
+                </div>
+              </div>
+              
+              <div class="mb-2" *ngIf="subject.classes_held > 0">
+                <strong>Current: {{ subject.classes_attended }} / {{ subject.classes_held }}</strong>
+                <span class="ml-2">Percent: {{ (subject.classes_attended / subject.classes_held) * 100 | number:'1.0-0' }}%</span>
+              </div>
+              
+              <!-- Projection for this subject -->
+              <form class="mt-2" (ngSubmit)="calculateSubjectAdvice(subject); $event.preventDefault()">
+                <div class="form-row align-items-center">
+                  <div class="col-auto">
+                    <label class="mb-0 small">Next classes:</label>
+                    <input type="number" 
+                           class="form-control form-control-sm" 
+                           [(ngModel)]="future" 
+                           name="future_{{subject.id}}" 
+                           min="1" 
+                           style="width: 80px">
+                  </div>
+                  <div class="col-auto">
+                    <label class="mb-0 ml-2 small">Target: 75%</label>
+                  </div>
+                  <div class="col-auto">
+                    <button type="submit" class="btn btn-primary btn-sm ml-2">Project</button>
+                  </div>
+                </div>
+              </form>
+
+              <!-- Subject-specific advice and warnings -->
+              <div class="mt-3" *ngIf="subject.classes_held > 0">
+                <div class="alert alert-info alert-sm mb-2">
+                  <small>
+                    Needs to attend <strong>{{ calculateRequiredForSubject(subject) }}</strong> 
+                    of the next {{future}} classes in {{subject.name}} to maintain <strong>75%</strong> attendance.
+                  </small>
+                </div>
+                
+                <div class="alert alert-danger alert-sm animated" *ngIf="isSubjectDebarRisk(subject)">
+                  <small>
+                    <strong>⚠️ Debar Risk:</strong> Required attendance exceeds available classes in {{subject.name}}.
+                  </small>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Marks Section -->
+            <div class="col-md-6">
+              <h6 class="small text-muted mb-2">Marks & Statistics</h6>
+              <div class="form-group mb-2">
+                <label class="small">Marks</label>
+                <input type="number" 
+                       class="form-control form-control-sm" 
+                       [(ngModel)]="subject.marks" 
+                       (ngModelChange)="updateSubjectMarks(subject)"
+                       name="marks_{{subject.id}}" 
+                       min="0" 
+                       max="100" 
+                       step="0.01"
+                       placeholder="Out of 100"
+                       [readonly]="isStudent">
+              </div>
+              
+              <div class="mb-2" *ngIf="subject.marks !== null && subject.marks !== undefined">
+                <strong>Marks: {{ subject.marks }}</strong>
+              </div>
+
+              <!-- Class Statistics -->
+              <div class="mt-2 small" *ngIf="getSubjectStats(subject.name).average !== undefined">
+                <div class="text-muted">
+                  <div>Class Average: <strong>{{ getSubjectStats(subject.name).average | number:'1.2-2' }}</strong></div>
+                  <div *ngIf="getSubjectStats(subject.name).stdDev !== undefined">
+                    Std Deviation: <strong>{{ getSubjectStats(subject.name).stdDev | number:'1.2-2' }}</strong>
+                  </div>
+                  <div *ngIf="subject.marks && getSubjectStats(subject.name).average">
+                    Your Performance: 
+                    <strong [ngClass]="subject.marks >= getSubjectStats(subject.name).average! ? 'text-success' : 'text-danger'">
+                      {{ subject.marks >= getSubjectStats(subject.name).average! ? 'Above' : 'Below' }} Average
+                    </strong>
+                  </div>
+                </div>
+              </div>
+              <div class="text-muted small" *ngIf="getSubjectStats(subject.name).average === undefined">
+                Statistics not available
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ng-template #noSubjectsTemplate>
+      <div class="alert alert-info">
+        <strong>No subjects assigned yet.</strong>
+        <p class="mb-0 mt-2 small">
+          Subjects need to be created in the backend. Once subjects are added, you'll be able to:
+        </p>
+        <ul class="mb-0 small">
+          <li>View attendance per subject</li>
+          <li>Edit marks per subject</li>
+          <li>See class averages and statistics</li>
+          <li>Calculate attendance projections per subject</li>
+        </ul>
+      </div>
+    </ng-template>
+  </div>
+
+  <!-- Payments Section -->
+  <div class="card card-body mt-3 fade-in-up" style="animation-delay: 0.4s;">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h6 class="mb-0">Payments</h6>
+      <button class="btn btn-sm btn-primary" (click)="showAddPaymentForm()" *ngIf="!showAddPayment && (isAdmin || isStudent)">
+        Add Payment
+      </button>
+    </div>
+
+    <!-- Add Payment Form -->
+    <div class="card bg-light mb-3 slide-in-right" *ngIf="showAddPayment">
+      <div class="card-body">
+        <h6 class="mb-3">Add New Payment</h6>
+        <form (ngSubmit)="savePayment(); $event.preventDefault()">
+          <div class="form-row">
+            <div class="form-group col-md-3">
+              <label class="small">Amount (₹)</label>
+              <input type="number" class="form-control form-control-sm" 
+                     [(ngModel)]="newPayment.amount" 
+                     name="amount" 
+                     min="0" 
+                     step="0.01" 
+                     required>
+            </div>
+            <div class="form-group col-md-3">
+              <label class="small">Due Date</label>
+              <input type="date" class="form-control form-control-sm" 
+                     [(ngModel)]="newPayment.due_date" 
+                     name="dueDate" 
+                     required>
+            </div>
+            <div class="form-group col-md-2">
+              <label class="small">Status</label>
+              <select class="form-control form-control-sm" 
+                      [(ngModel)]="newPayment.paid" 
+                      name="paid">
+                <option [value]="false">Pending</option>
+                <option [value]="true">Paid</option>
+              </select>
+            </div>
+            <div class="form-group col-md-4">
+              <label class="small">Note</label>
+              <input type="text" class="form-control form-control-sm" 
+                     [(ngModel)]="newPayment.note" 
+                     name="note" 
+                     placeholder="e.g., Semester 5 tuition">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="col">
+              <button type="submit" class="btn btn-sm btn-success mr-2" [disabled]="savingPayment">
+                {{savingPayment ? 'Saving...' : 'Save Payment'}}
+              </button>
+              <button type="button" class="btn btn-sm btn-secondary" (click)="cancelAddPayment()" [disabled]="savingPayment">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Payments Table -->
+    <table class="table table-sm">
+      <thead><tr><th>Due</th><th>Amount</th><th>Status</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let p of s.payments">
+          <td>{{p.due_date | date}}</td>
+          <td>{{p.amount | currency:'INR'}}</td>
+          <td>
+            <span class="badge" [ngClass]="p.paid ? 'bg-success' : 'bg-danger'">
+              {{ p.paid ? 'Paid' : 'Pending' }}
+            </span>
+          </td>
+          <td>{{p.note || '—'}}</td>
+        </tr>
+        <tr *ngIf="!s.payments || s.payments.length === 0">
+          <td colspan="4" class="text-center text-muted">No payments recorded</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

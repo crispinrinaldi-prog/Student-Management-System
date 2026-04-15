@@ -1,0 +1,57 @@
+<div class="container mt-4 fade-in">
+  <div class="d-flex justify-content-between align-items-center mb-4 fade-in-up">
+    <div>
+      <h4 class="mb-0">Teacher Dashboard</h4>
+      <p class="text-muted small mb-0">Subjects: {{ teacherSubjects.join(', ') || 'None' }}</p>
+    </div>
+  </div>
+
+  <div *ngIf="loading" class="text-center py-5 fade-in">
+    <div class="spinner-border" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+  </div>
+
+  <div *ngIf="!loading">
+    <div *ngIf="students.length === 0" class="alert alert-info fade-in">
+      No students found with your assigned subjects.
+    </div>
+
+    <div *ngIf="students.length > 0">
+      <table class="table table-sm table-hover fade-in" style="animation-delay: 0.2s;">
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Course</th>
+            <th *ngFor="let subject of teacherSubjects" class="text-center">
+              {{ subject | titlecase }}<br>
+              <small class="text-muted">Marks / Attendance</small>
+            </th>
+            <th>CGPA</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let student of students; let i = index" class="fade-in" [style.animation-delay]="(i * 0.05) + 's'">
+            <td>{{ student.student_id }}</td>
+            <td>{{ student.name }}</td>
+            <td>{{ student.course }}</td>
+            <td *ngFor="let subject of teacherSubjects" class="text-center">
+              <div>
+                <strong>{{ getSubjectMarksDisplay(student, subject) }}</strong>
+              </div>
+              <small class="text-muted">{{ getSubjectAttendance(student, subject) }}</small>      
+            </td>
+            <td>
+              <strong *ngIf="student.cgpa !== null && student.cgpa !== undefined">
+                {{ student.cgpa | number:'1.2-2' }}
+              </strong>
+              <span *ngIf="student.cgpa === null || student.cgpa === undefined">—</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
